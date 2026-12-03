@@ -4,30 +4,8 @@ on:
   push:
     branches:
       - master
-    paths:
-      - ".github/workflows/**"
-      - ".changeset/**"
-      - "scripts/version-management/**"
-      - "packages/**"
-      - "tests/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "vite.config.ts"
-      - "tsconfig*.json"
 
   pull_request:
-    paths:
-      - ".github/workflows/**"
-      - ".changeset/**"
-      - "scripts/version-management/**"
-      - "packages/**"
-      - "tests/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "vite.config.ts"
-      - "tsconfig*.json"
 
   workflow_dispatch:
 
