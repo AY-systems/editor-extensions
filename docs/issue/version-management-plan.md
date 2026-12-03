@@ -187,7 +187,7 @@ Changesets 3.0.3のローカル実装 `node_modules/@changesets/cli/dist/getPubl
 
 1. GitHubのActions設定で `Allow GitHub Actions to create and approve pull requests` を有効にする。
 2. 更新PRの手動CIがPRの最新SHAに記録され、ブランチ保護の必須チェックを満たすことを確認する。
-3. タグ保護ルールがある場合は、GitHubトークンによる対象タグの作成を許可する設定を確認する。
+3. リポジトリのタグ用ルールセット「バージョンタグの保護」を確認する。対象は `refs/tags/v*`、ルールは `Restrict updates`、`Restrict deletions`、`Block force pushes`、例外はない。`Restrict creations` は有効にしない。有効にすると `version.yml` の `GITHUB_TOKEN` によるタグ作成が止まるためである。作成を制限しない代わりに、`release.yml` はタグがmasterの祖先であること、パッケージ名とversionがタグに一致すること、公開済みversionをスキップすること、検証済みSHAを固定することを確認し、master上の未公開versionだけを公開する。
 
 **日常運用**
 
@@ -196,9 +196,9 @@ Changesets 3.0.3のローカル実装 `node_modules/@changesets/cli/dist/getPubl
 3. 開発PRをmasterへマージし、自動生成された更新PRのversion・CHANGELOG・lockfileを確認する。本文に英語が含まれる場合は担当者が日本語へ編集する。
 4. Actions画面で `test.yml` を更新PRブランチに対して手動実行する。GitHubトークンによるPR作成では通常のPRワークフローが自動起動しないため、この操作が必要になる。
 5. 最新SHAの必須チェックが成功してから更新PRを Squash and merge する。更新PRでは他のマージ方法を使用しない。追加コミットが入った場合はCIを再実行する。
-6. 対象SHAの `version.yml` とリモートの共通タグ `vX.Y.Z` を確認する。失敗・キャンセル時は原因を解消して同じrunを再実行する。同名タグが別SHAを指す場合は自動修復せず、原因を調査する。
+6. 対象SHAの `version.yml` とリモートの共通タグ `vX.Y.Z` を確認する。タグ作成ジョブが失敗・キャンセルした場合は原因を解消して同じrunを再実行する。リモートに同じSHAのタグがすでにあっても `release.yml` は起動し直される。リリースが失敗・キャンセルした場合は、Actionsから `release.yml` をworkflow_dispatchで実行し、タグ名を入力する。同名タグが別SHAを指す場合は自動修復せず、原因を調査する。
 
-GITHUB_TOKENによるタグpushでは別のタグ起動workflowは自動実行されない。version.ymlのtag jobがworkflow_dispatchでrelease.ymlを起動する。リリース失敗時はREADMEの手順に従い、Actionsからタグ名を指定してrelease.ymlを再実行する。
+GITHUB_TOKENによるタグpushでは別のタグ起動workflowは自動実行されない。version.ymlのtag jobがworkflow_dispatchでrelease.ymlを起動する。リリース失敗時はActionsからタグ名を指定してrelease.ymlを再実行する。
 
 ## 4. 検証と完了条件
 

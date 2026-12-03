@@ -45,6 +45,10 @@ async function fixture(t) {
   await mkdir(path.dirname(scriptPath), { recursive: true });
   await mkdir(runnerTemp, { recursive: true });
   await cp(path.join(sourceRoot, "scripts/version-management/tags.mjs"), scriptPath);
+  await cp(
+    path.join(sourceRoot, "scripts/version-management/targets.mjs"),
+    path.join(directory, "scripts/version-management/targets.mjs"),
+  );
   await writeFile(
     path.join(directory, "package.json"),
     JSON.stringify({

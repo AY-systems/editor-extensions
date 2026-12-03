@@ -21,6 +21,7 @@ async function fixture(t) {
   const remote = `${root}-remote.git`;
   await mkdir(path.join(root, "scripts/version-management"), { recursive: true });
   await mkdir(path.join(root, "packages"), { recursive: true });
+  await mkdir(path.join(root, ".changeset"), { recursive: true });
   await cp(
     path.join(source, "release.mjs"),
     path.join(root, "scripts/version-management/release.mjs"),
@@ -28,6 +29,14 @@ async function fixture(t) {
   await cp(
     path.join(source, "release.test.mjs"),
     path.join(root, "scripts/version-management/release.test.mjs"),
+  );
+  await cp(
+    path.join(source, "targets.mjs"),
+    path.join(root, "scripts/version-management/targets.mjs"),
+  );
+  await writeFile(
+    path.join(root, ".changeset/config.json"),
+    JSON.stringify({ fixed: [packages.map(([, name]) => name)] }),
   );
   for (const [dir, name] of packages) {
     await mkdir(path.join(root, "packages", dir), { recursive: true });
@@ -94,11 +103,31 @@ test("対象パッケージのversion不一致は拒否する", async (t) => {
   await assert.rejects(repo.validate("v1.2.3"), /versionがタグと一致しません/);
 });
 
-test("対象パッケージのname不一致は拒否する", async (t) => {
+test("fixed設定の期待パッケージ名と異なるnameは拒否する", async (t) => {
   const repo = await fixture(t);
   await writeFile(
     path.join(repo.root, "packages/extension-div/package.json"),
     JSON.stringify({ name: "@fixture/extension-div", version: "1.2.3" }),
   );
-  await assert.rejects(repo.validate("v1.2.3"), /nameがfixed設定の期待値と一致しません/);
+  await assert.rejects(repo.validate("v1.2.3"), /fixed対象のパッケージがworkspaceにありません/);
+});
+
+test("公開対象はfixed設定から導出する", async (t) => {
+  const repo = await fixture(t);
+  const fixedName = "@fixture/renamed-package";
+  await writeFile(
+    path.join(repo.root, ".changeset/config.json"),
+    JSON.stringify({ fixed: [[fixedName]] }),
+  );
+  await mkdir(path.join(repo.root, "packages/renamed-package"), { recursive: true });
+  await writeFile(
+    path.join(repo.root, "packages/renamed-package/package.json"),
+    JSON.stringify({ name: fixedName, version: "1.2.3" }),
+  );
+  await writeFile(
+    path.join(repo.root, "packages/renamed-package/CHANGELOG.md"),
+    "## 1.2.3\n\n変更内容\n",
+  );
+  assert.equal(await repo.validate("v1.2.3"), run(repo.root, ["rev-parse", "HEAD"]));
+  assert.match(await repo.changelog("v1.2.3"), /### renamed-package/);
 });
