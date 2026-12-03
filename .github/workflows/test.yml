@@ -57,7 +57,7 @@ jobs:
         run: vp check
 
       - name: Test version tag management
-        run: node --test scripts/version-management/tags.test.mjs
+        run: node --test scripts/version-management/*.test.mjs
 
       - name: Run tests
         run: vp test --dom

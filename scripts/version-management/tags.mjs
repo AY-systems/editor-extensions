@@ -204,6 +204,7 @@ async function plan() {
       shouldTag: false,
     });
     writeOutput("should-tag", "false");
+    writeOutput("tag", "");
     return;
   }
 
@@ -233,6 +234,7 @@ async function plan() {
     shouldTag: true,
   });
   writeOutput("should-tag", "true");
+  writeOutput("tag", tag);
 }
 
 // 保存先ディレクトリを用意し、後続コマンドへ渡すタグ計画をJSONで書き込む。
