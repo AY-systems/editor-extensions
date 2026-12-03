@@ -114,22 +114,22 @@ catalogs:
       specifier: ^4.3.5
       version: 4.3.5
     '@tiptap/core':
-      specifier: ^3.31.4
+      specifier: ^3.35.0
       version: 3.35.0
     '@tiptap/extension-image':
-      specifier: ^3.31.4
+      specifier: ^3.35.0
       version: 3.35.0
     '@tiptap/extension-table':
-      specifier: ^3.31.4
+      specifier: ^3.35.0
       version: 3.35.0
     '@tiptap/pm':
-      specifier: ^3.31.4
+      specifier: ^3.35.0
       version: 3.35.0
     '@tiptap/starter-kit':
-      specifier: ^3.31.4
+      specifier: ^3.35.0
       version: 3.35.0
     '@tiptap/vue-3':
-      specifier: ^3.31.4
+      specifier: ^3.35.0
       version: 3.35.0
     '@vitejs/plugin-vue':
       specifier: ^6.0.11
