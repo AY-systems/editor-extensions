@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { releaseTargets } from "./targets.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -51,62 +52,6 @@ function parseJson(text, source) {
   } catch (error) {
     fail(`${source} を解析できません: ${error.message}`);
   }
-}
-
-// fixed設定とワークスペースを照合し、公開対象のパッケージ名とディレクトリを返す。
-async function releaseTargets() {
-  const changesetConfig = parseJson(
-    await readFile(path.join(root, ".changeset/config.json"), "utf8"),
-    ".changeset/config.json",
-  );
-  if (
-    !Array.isArray(changesetConfig.fixed) ||
-    changesetConfig.fixed.length === 0 ||
-    changesetConfig.fixed.some(
-      (group) =>
-        !Array.isArray(group) ||
-        group.length === 0 ||
-        group.some((name) => typeof name !== "string" || !name),
-    )
-  ) {
-    fail(".changeset/config.json のfixed設定が不正です");
-  }
-  const names = changesetConfig.fixed.flat();
-  if (new Set(names).size !== names.length) fail("fixed設定に重複したパッケージ名があります");
-
-  const paths = ["package.json"];
-  for (const directory of ["packages", "demos"]) {
-    const entries = await readdir(path.join(root, directory), { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.isDirectory()) paths.push(`${directory}/${entry.name}/package.json`);
-    }
-  }
-
-  const packagePaths = new Map();
-  for (const relativePath of paths) {
-    let manifest;
-    try {
-      manifest = parseJson(await readFile(path.join(root, relativePath), "utf8"), relativePath);
-    } catch (error) {
-      if (error.code === "ENOENT") continue;
-      throw error;
-    }
-    if (relativePath === "package.json") continue;
-    if (typeof manifest.name !== "string" || !manifest.name)
-      fail(`${relativePath} にパッケージ名がありません`);
-    if (packagePaths.has(manifest.name)) fail(`パッケージ名が重複しています: ${manifest.name}`);
-    packagePaths.set(manifest.name, {
-      directory: relativePath.slice(0, -"/package.json".length),
-      private: manifest.private === true,
-    });
-  }
-
-  return names.map((name) => {
-    const found = packagePaths.get(name);
-    if (!found) fail(`fixed対象のパッケージがworkspaceにありません: ${name}`);
-    if (found.private) fail(`fixed対象のパッケージはprivateにできません: ${name}`);
-    return [name, found.directory];
-  });
 }
 
 // 安全な整数のmajor.minor.patch形式を検証し、比較用の数値配列に変換する。
@@ -170,7 +115,7 @@ async function readPlan() {
 
 // HEADと第一親のバージョンを比較し、全対象の同時更新と増加を検証してタグ計画を保存する。
 async function plan() {
-  const targets = await releaseTargets();
+  const targets = await releaseTargets(root);
   const head = git(["rev-parse", "HEAD"]);
   const eventSha = process.env.GITHUB_SHA;
   if (!eventSha || head.toLowerCase() !== eventSha.toLowerCase())
@@ -182,7 +127,7 @@ async function plan() {
   const changed = [];
   const versions = [];
 
-  for (const [name, directory] of targets) {
+  for (const { name, directory } of targets) {
     const oldManifest = readManifestAt(previous, directory);
     const newManifest = readManifestAt(head, directory);
     if (oldManifest.name !== name || newManifest.name !== name)
@@ -204,6 +149,7 @@ async function plan() {
       shouldTag: false,
     });
     writeOutput("should-tag", "false");
+    writeOutput("tag", "");
     return;
   }
 
@@ -233,6 +179,7 @@ async function plan() {
     shouldTag: true,
   });
   writeOutput("should-tag", "true");
+  writeOutput("tag", tag);
 }
 
 // 保存先ディレクトリを用意し、後続コマンドへ渡すタグ計画をJSONで書き込む。

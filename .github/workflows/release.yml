@@ -1,0 +1,147 @@
+name: Publish packages and create GitHub Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 公開するタグ
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      has-notes: ${{ steps.validate.outputs.has-notes }}
+      notes: ${{ steps.validate.outputs.notes }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Checkout tagged commit
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release
+        id: validate
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: node scripts/version-management/release.mjs
+
+      - name: Export verified commit SHA
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@v1.19.0
+        with:
+          node-version: 24
+          cache: true
+
+      - name: Install dependencies
+        run: vp install --frozen-lockfile
+
+      - name: Test packages
+        run: vp test --dom
+
+      - name: Build packages
+        run: vp run build
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout tagged commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Confirm remote tag still points to verified commit
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
+        run: |
+          tag_ref="refs/tags/$RELEASE_TAG"
+          remote_refs="$(git ls-remote --tags origin "$tag_ref" "$tag_ref^{}")"
+          remote_sha="$(printf '%s\n' "$remote_refs" | awk -v peeled="$tag_ref^{}" -v direct="$tag_ref" '$2 == peeled { sha = $1 } $2 == direct { direct_sha = $1 } END { if (sha != "") print sha; else print direct_sha }')"
+          if [ "$remote_sha" != "$VERIFIED_SHA" ]; then
+            echo "リモートタグが検証済みコミットを指していません" >&2
+            exit 1
+          fi
+
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@v1.19.0
+        with:
+          node-version: 24
+          cache: true
+
+      - name: Install dependencies
+        run: vp install --frozen-lockfile
+
+      - name: Build packages
+        run: vp run build
+
+      - name: Publish packages
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
+          PNPM_CONFIG_PROVENANCE: "true"
+        run: |
+          tag_ref="refs/tags/$RELEASE_TAG"
+          remote_refs="$(git ls-remote --tags origin "$tag_ref" "$tag_ref^{}")"
+          remote_sha="$(printf '%s\n' "$remote_refs" | awk -v peeled="$tag_ref^{}" -v direct="$tag_ref" '$2 == peeled { sha = $1 } $2 == direct { direct_sha = $1 } END { if (sha != "") print sha; else print direct_sha }')"
+          if [ "$remote_sha" != "$VERIFIED_SHA" ]; then
+            echo "公開直前のリモートタグが検証済みコミットを指していません" >&2
+            exit 1
+          fi
+          vp exec changeset publish --no-git-tag
+
+  github-release:
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
+          RELEASE_NOTES: ${{ needs.verify.outputs.notes }}
+          HAS_NOTES: ${{ needs.verify.outputs.has-notes }}
+        run: |
+          tag_ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq '.object.type + " " + .object.sha')"
+          read -r object_type object_sha <<< "$tag_ref"
+          if [ "$object_type" = "tag" ]; then
+            remote_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object_sha" --jq '.object.sha')"
+          else
+            remote_sha="$object_sha"
+          fi
+          if [ "$remote_sha" != "$VERIFIED_SHA" ]; then
+            echo "GitHubのリモートタグが検証済みコミットを指していません" >&2
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            exit 0
+          fi
+          if [ "$HAS_NOTES" = "true" ]; then
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$RELEASE_TAG" --notes "$RELEASE_NOTES"
+          else
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$RELEASE_TAG" --generate-notes
+          fi

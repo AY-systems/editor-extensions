@@ -45,6 +45,10 @@ async function fixture(t) {
   await mkdir(path.dirname(scriptPath), { recursive: true });
   await mkdir(runnerTemp, { recursive: true });
   await cp(path.join(sourceRoot, "scripts/version-management/tags.mjs"), scriptPath);
+  await cp(
+    path.join(sourceRoot, "scripts/version-management/targets.mjs"),
+    path.join(directory, "scripts/version-management/targets.mjs"),
+  );
   await writeFile(
     path.join(directory, "package.json"),
     JSON.stringify({
@@ -165,6 +169,7 @@ test("更新がないコミットはタグ計画を作らない", async (t) => {
   const result = repo.invoke("plan", { env: { GITHUB_SHA: sha, GITHUB_OUTPUT: outputFile } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(await readFile(outputFile, "utf8"), /should-tag=false/);
+  assert.match(await readFile(outputFile, "utf8"), /tag=\n/);
   assert.equal(runGit(repo.directory, ["tag", "--list"]), "");
 });
 
@@ -248,6 +253,12 @@ test("4パッケージを更新すると共通の注釈付きタグを作成・�
   const sha = repo.finish();
   const plan = repo.invoke("plan", { env: { GITHUB_SHA: sha } });
   assert.equal(plan.status, 0, plan.stderr);
+  const outputFile = path.join(repo.directory, "github-output");
+  assert.equal(
+    repo.invoke("plan", { env: { GITHUB_SHA: sha, GITHUB_OUTPUT: outputFile } }).status,
+    0,
+  );
+  assert.match(await readFile(outputFile, "utf8"), /tag=v0\.1\.1/);
   assert.match(
     await readFile(path.join(repo.env.RUNNER_TEMP, "tag-plan.json"), "utf8"),
     /"tag": "v0\.1\.1"/,
